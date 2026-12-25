@@ -1,0 +1,6 @@
+{
+  "name": "Arena Fire AR",
+  "description": "Real-life tactical AR laser-tag combat with 200 HP health, 4 weapons, CameraX AR grid fallback, synthesized SFX, and 2-4 player LAN/local multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

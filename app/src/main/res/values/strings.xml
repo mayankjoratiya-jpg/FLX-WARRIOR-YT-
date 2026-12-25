@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Arena Fire AR</string>
+    <string name="cd_arena_banner">Tactical neon laser tag arena</string>
+    <string name="cd_ar_grid_bg">Simulated AR tactical room grid</string>
+    <string name="cd_fire_trigger">Fire weapon</string>
+    <string name="cd_reload_weapon">Reload weapon</string>
+    <string name="cd_camera_toggle">Toggle camera or simulated grid</string>
+    <string name="cd_scoreboard">Open match scoreboard</string>
+    <string name="cd_system_notes">Open permissions and Android 10+ bridge notes</string>
+    <string name="cd_back_lobby">Return to lobby</string>
+    <string name="cd_audio_toggle">Toggle synthesized sound effects</string>
+</resources>
