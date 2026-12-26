@@ -22,27 +22,13 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Build web app if package.json exists
+      - name: Prepare web folder from root index.html
         run: |
-          if [ -f package.json ]; then
-            npm ci || npm install
-            npm run build --if-present || true
-          fi
-
-      - name: Detect web folder
-        id: webdir
-        run: |
-          if [ -d dist ] && [ -f dist/index.html ]; then
-            echo "dir=dist" >> "$GITHUB_OUTPUT"
-          elif [ -d build ] && [ -f build/index.html ]; then
-            echo "dir=build" >> "$GITHUB_OUTPUT"
-          elif [ -f index.html ]; then
-            mkdir -p www_export
-            cp -r . www_export/ 2>/dev/null || true
-            echo "dir=www_export" >> "$GITHUB_OUTPUT"
-          else
-            echo "No index.html found in repository"
-            exit 1
+          rm -rf www_export
+          mkdir -p www_export
+          cp index.html www_export/index.html
+          if [ -d src ]; then
+            cp -r src www_export/src
           fi
 
       - name: Setup Capacitor Android
@@ -52,12 +38,19 @@ jobs:
           {
             "appId": "com.flxwarrior.arenafirear",
             "appName": "Arena Fire AR",
-            "webDir": "${{ steps.webdir.outputs.dir }}"
+            "webDir": "www_export"
           }
           EOF
           rm -rf android
           npx cap add android
           npx cap sync android
+
+      - name: Add camera permission
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
+            sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>/' "$MANIFEST"
+          fi
 
       - name: Build Debug APK
         run: |
