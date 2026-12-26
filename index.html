@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Arena Fire AR — FLX Warrior</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #090d16; color: #f4f7ff;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #cameraVideo {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; z-index: 0; display: none;
+    }
+    #gameCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      z-index: 1; display: block;
+    }
+    #hud {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 12px;
+    }
+    .top-bar { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .panel {
+      background: rgba(9, 14, 26, 0.72); border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(8px); border-radius: 10px; padding: 8px 12px;
+      font-size: 13px;
+    }
+    .bar-wrap { width: 160px; height: 9px; background: rgba(255,255,255,0.15); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+    .bar-hp { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3b5c, #ff9f1c); transition: width 0.12s; }
+    .bar-sh { height: 100%; width: 100%; background: linear-gradient(90deg, #00d4ff, #3a86ff); transition: width 0.12s; }
+    .bottom-bar {
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 10px;
+    }
+    .controls { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; }
+    button {
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 12px;
+      background: rgba(18, 28, 50, 0.85); color: #fff; font-weight: 700;
+      padding: 11px 14px; font-size: 13px; cursor: pointer;
+    }
+    button:active { transform: scale(0.96); }
+    button.active { border-color: #00f5d4; box-shadow: 0 0 12px rgba(0,245,212,0.35); }
+    #fireBtn {
+      background: linear-gradient(135deg, #ff2a55, #ff7b00);
+      border: none; padding: 16px 24px; font-size: 15px; border-radius: 16px;
+    }
+    .overlay {
+      position: fixed; inset: 0; z-index: 5;
+      background: rgba(6, 10, 19, 0.9);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .card {
+      width: 100%; max-width: 420px;
+      background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 18px; padding: 22px; text-align: center;
+    }
+    .card h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.5px; }
+    .tag { color: #00f5d4; font-size: 12px; font-weight: 700; margin-bottom: 14px; }
+    .card p { color: #c8d3ea; font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
+    .primary {
+      width: 100%; background: linear-gradient(135deg, #00f5d4, #00bbf9);
+      color: #061019; border: none; padding: 14px; font-size: 15px; border-radius: 12px;
+    }
+    .row { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <video id="cameraVideo" playsinline autoplay muted></video>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="panel">
+        <div>HP: <span id="hpText">200</span>/200</div>
+        <div class="bar-wrap"><div class="bar-hp" id="hpBar"></div></div>
+        <div style="margin-top:6px;">SHIELD: <span id="shText">100</span>/100</div>
+        <div class="bar-wrap"><div class="bar-sh" id="shBar"></div></div>
+      </div>
+      <div class="panel" style="text-align:right;">
+        <div>WAVE <strong id="waveText">1</strong></div>
+        <div>SCORE <strong id="scoreText">0</strong></div>
+        <div style="font-size:11px;color:#9fb2d8;" id="camStatus">AR GRID</div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="controls">
+        <button id="wAr" class="active" onclick="setWeapon('AR')">AR</button>
+        <button id="wSmg" onclick="setWeapon('SMG')">SMG</button>
+        <button id="wSg" onclick="setWeapon('SG')">SHOTGUN</button>
+        <button onclick="reloadWeapon()">RELOAD</button>
+      </div>
+      <div class="controls">
+        <div class="panel" style="padding:8px 12px;text-align:center;">
+          <div style="font-size:11px;color:#9fb2d8;" id="weaponName">ASSAULT RIFLE</div>
+          <div style="font-size:16px;font-weight:800;"><span id="ammoText">30</span> / <span id="magText">30</span></div>
+        </div>
+        <button id="fireBtn">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="lobby">
+    <div class="card">
+      <h1>ARENA FIRE AR</h1>
+      <div class="tag">BY FLX WARRIOR</div>
+      <p>Drag anywhere to aim across the AR arena, tap <strong>FIRE</strong> to shoot drones, and survive waves. Uses rear camera if allowed, otherwise tactical grid fallback.</p>
+      <div class="row">
+        <button id="camToggle" class="active" onclick="toggleCamPref()">AR Camera: ON</button>
+        <button id="sndToggle" class="active" onclick="toggleSound()">Sound: ON</button>
+      </div>
+      <button class="primary" onclick="startGame()">DEPLOY MATCH</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="gameOver" style="display:none;">
+    <div class="card">
+      <h1 id="endTitle">MATCH OVER</h1>
+      <div class="tag">FLX WARRIOR</div>
+      <p>Final Score: <strong id="finalScore">0</strong> • Wave Reached: <strong id="finalWave">1</strong></p>
+      <button class="primary" onclick="startGame()">INSTANT RESTART</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const video = document.getElementById("cameraVideo");
+
+    const WEAPONS = {
+      AR:  { name: "ASSAULT RIFLE", mag: 30, dmg: 26, rate: 160, pellets: 1, spread: 0.03, reloadMs: 1200 },
+      SMG: { name: "TACTICAL SMG",  mag: 40, dmg: 16, rate: 95,  pellets: 1, spread: 0.07, reloadMs: 1000 },
+      SG:  { name: "BREACH SG",     mag: 8,  dmg: 22, rate: 520, pellets: 5, spread: 0.19, reloadMs: 1500 }
+    };
+
+    let useCamera = true, soundOn = true, running = false;
+    let hp = 200, shield = 100, score = 0, wave = 1, killsInWave = 0;
+    let weaponKey = "AR", ammo = 30, reloading = false, lastShot = 0;
+    let aimX = 0, aimY = 0, dragging = false, lastTouch = null, firing = false;
+    let drones = [], particles = [], hitMarkerUntil = 0, muzzleFlashUntil = 0;
+    let audioCtx = null;
+
+    function resize() {
+      canvas.width = window.innerWidth * devicePixelRatio;
+      canvas.height = window.innerHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      if (!aimX && !aimY) { aimX = window.innerWidth / 2; aimY = window.innerHeight / 2; }
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function beep(freq = 520, dur = 0.06, type = "sawtooth", vol = 0.08) {
+      if (!soundOn) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.value = vol;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function toggleCamPref() {
+      useCamera = !useCamera;
+      document.getElementById("camToggle").textContent = "AR Camera: " + (useCamera ? "ON" : "OFF");
+      document.getElementById("camToggle").classList.toggle("active", useCamera);
+    }
+    function toggleSound() {
+      soundOn = !soundOn;
+      document.getElementById("sndToggle").textContent = "Sound: " + (soundOn ? "ON" : "OFF");
+      document.getElementById("sndToggle").classList.toggle("active", soundOn);
+    }
+
+    async function initCamera() {
+      const status = document.getElementById("camStatus");
+      if (!useCamera || !navigator.mediaDevices?.getUserMedia) {
+        video.style.display = "none";
+        status.textContent = "AR GRID";
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        video.srcObject = stream;
+        video.style.display = "block";
+        status.textContent = "LIVE CAM";
+      } catch (_) {
+        video.style.display = "none";
+        status.textContent = "GRID FALLBACK";
+      }
+    }
+
+    function setWeapon(key) {
+      weaponKey = key;
+      reloading = false;
+      ammo = WEAPONS[key].mag;
+      document.getElementById("wAr").classList.toggle("active", key === "AR");
+      document.getElementById("wSmg").classList.toggle("active", key === "SMG");
+      document.getElementById("wSg").classList.toggle("active", key === "SG");
+      updateHud();
+    }
+
+    function reloadWeapon() {
+      const w = WEAPONS[weaponKey];
+      if (reloading || ammo === w.mag) return;
+      reloading = true;
+      beep(280, 0.14, "triangle", 0.06);
+      setTimeout(() => {
+        ammo = w.mag;
+        reloading = false;
+        updateHud();
+      }, w.reloadMs);
+    }
+
+    function spawnDrone() {
+      const w = window.innerWidth, h = window.innerHeight;
+      drones.push({
+        x: 60 + Math.random() * Math.max(100, w - 120),
+        y: 80 + Math.random() * Math.max(100, h * 0.55),
+        vx: (Math.random() - 0.5) * (1.6 + wave * 0.3),
+        vy: (Math.random() - 0.5) * (1.1 + wave * 0.2),
+        r: Math.max(22, 34 - wave * 1.5),
+        hp: 55 + wave * 18,
+        maxHp: 55 + wave * 18,
+        nextShot: performance.now() + 1400 + Math.random() * 1600
+      });
+    }
+
+    function startGame() {
+      hp = 200; shield = 100; score = 0; wave = 1; killsInWave = 0;
+      drones = []; particles = []; running = true;
+      setWeapon("AR");
+      document.getElementById("lobby").style.display = "none";
+      document.getElementById("gameOver").style.display = "none";
+      initCamera();
+      for (let i = 0; i < 3; i++) spawnDrone();
+      updateHud();
+    }
+
+    function updateHud() {
+      const w = WEAPONS[weaponKey];
+      document.getElementById("hpText").textContent = Math.max(0, Math.ceil(hp));
+      document.getElementById("shText").textContent = Math.max(0, Math.ceil(shield));
+      document.getElementById("hpBar").style.width = Math.max(0, (hp / 200) * 100) + "%";
+      document.getElementById("shBar").style.width = Math.max(0, (shield / 100) * 100) + "%";
+      document.getElementById("waveText").textContent = wave;
+      document.getElementById("scoreText").textContent = score;
+      document.getElementById("weaponName").textContent = w.name;
+      document.getElementById("ammoText").textContent = reloading ? "RLD" : ammo;
+      document.getElementById("magText").textContent = w.mag;
+    }
+
+    function shoot() {
+      if (!running || reloading) return;
+      const now = performance.now();
+      const w = WEAPONS[weaponKey];
+      if (now - lastShot < w.rate) return;
+      if (ammo <= 0) { reloadWeapon(); return; }
+
+      ammo--;
+      lastShot = now;
+      muzzleFlashUntil = now + 55;
+      beep(weaponKey === "SG" ? 170 : 620, 0.06, "sawtooth", 0.08);
+
+      let hitAny = false;
+      for (let p = 0; p < w.pellets; p++) {
+        const sx = aimX + (Math.random() - 0.5) * w.spread * 240;
+        const sy = aimY + (Math.random() - 0.5) * w.spread * 240;
+        for (let i = drones.length - 1; i >= 0; i--) {
+          const d = drones[i];
+          if (Math.hypot(sx - d.x, sy - d.y) <= d.r + 10) {
+            d.hp -= w.dmg;
+            hitAny = true;
+            for (let k = 0; k < 6; k++) {
+              particles.push({ x: d.x, y: d.y, vx: (Math.random()-0.5)*6, vy: (Math.random()-0.5)*6, life: 18, color: "#00f5d4" });
+            }
+            if (d.hp <= 0) {
+              drones.splice(i, 1);
+              score += 100 * wave;
+              killsInWave++;
+              beep(920, 0.09, "square", 0.07);
+              if (killsInWave >= wave * 5) {
+                wave++;
+                killsInWave = 0;
+                shield = Math.min(100, shield + 25);
+                score += 250;
+              }
+              spawnDrone();
+            }
+            break;
+          }
+        }
+      }
+      if (hitAny) hitMarkerUntil = now + 130;
+      updateHud();
+    }
+
+    const fireBtn = document.getElementById("fireBtn");
+    fireBtn.addEventListener("pointerdown", (e) => { e.stopPropagation(); firing = true; shoot(); });
+    window.addEventListener("pointerup", () => { firing = false; dragging = false; lastTouch = null; });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      lastTouch = { x: e.clientX, y: e.clientY };
+      aimX = e.clientX; aimY = e.clientY;
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastTouch.x;
+      const dy = e.clientY - lastTouch.y;
+      aimX = Math.max(20, Math.min(window.innerWidth - 20, aimX + dx * 1.15));
+      aimY = Math.max(20, Math.min(window.innerHeight - 20, aimY + dy * 1.15));
+      lastTouch = { x: e.clientX, y: e.clientY };
+    });
+
+    function loop(now) {
+      const w = window.innerWidth, h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      if (video.style.display !== "block") {
+        ctx.strokeStyle = "rgba(0, 245, 212, 0.12)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      }
+
+      if (running) {
+        if (firing) shoot();
+        if (drones.length < Math.min(7, 2 + wave)) spawnDrone();
+
+        for (const d of drones) {
+          d.x += d.vx; d.y += d.vy;
+          if (d.x < d.r + 16 || d.x > w - d.r - 16) d.vx *= -1;
+          if (d.y < 70 || d.y > h * 0.72) d.vy *= -1;
+
+          if (now >= d.nextShot) {
+            d.nextShot = now + Math.max(950, 2400 - wave * 140);
+            let dmg = 9 + wave * 2;
+            if (shield > 0) {
+              const abs = Math.min(shield, dmg * 0.7);
+              shield -= abs; dmg -= abs;
+            }
+            hp -= dmg;
+            beep(120, 0.1, "sawtooth", 0.06);
+            particles.push({ x: w/2, y: h, vx: 0, vy: 0, life: 12, color: "rgba(255,42,85,0.22)", full: true });
+            updateHud();
+            if (hp <= 0) {
+              running = false;
+              document.getElementById("finalScore").textContent = score;
+              document.getElementById("finalWave").textContent = wave;
+              document.getElementById("gameOver").style.display = "flex";
+            }
+          }
+
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 62, 108, 0.25)";
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "#ff3e6c";
+          ctx.stroke();
+
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          const ratio = Math.max(0, d.hp / d.maxHp);
+          ctx.fillStyle = "rgba(0,0,0,0.6)";
+          ctx.fillRect(d.x - 24, d.y - d.r - 12, 48, 5);
+          ctx.fillStyle = "#00f5d4";
+          ctx.fillRect(d.x - 24, d.y - d.r - 12, 48 * ratio, 5);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          if (p.full) {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(0, 0, w, h);
+          } else {
+            p.x += p.vx; p.y += p.vy;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 4, 4);
+          }
+          if (--p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Crosshair
+        ctx.strokeStyle = now < muzzleFlashUntil ? "#ffd166" : "#00f5d4";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(aimX, aimY, 18, 0, Math.PI * 2);
+        ctx.moveTo(aimX - 26, aimY); ctx.lineTo(aimX - 10, aimY);
+        ctx.moveTo(aimX + 10, aimY); ctx.lineTo(aimX + 26, aimY);
+        ctx.moveTo(aimX, aimY - 26); ctx.lineTo(aimX, aimY - 10);
+        ctx.moveTo(aimX, aimY + 10); ctx.lineTo(aimX, aimY + 26);
+        ctx.stroke();
+
+        if (now < hitMarkerUntil) {
+          ctx.strokeStyle = "#ff2a55";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(aimX - 10, aimY - 10); ctx.lineTo(aimX + 10, aimY + 10);
+          ctx.moveTo(aimX + 10, aimY - 10); ctx.lineTo(aimX - 10, aimY + 10);
+          ctx.stroke();
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
