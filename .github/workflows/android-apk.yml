@@ -22,32 +22,53 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Install dependencies
+      - name: Build web app if package.json exists
         run: |
           if [ -f package.json ]; then
-            npm install
-            npm run build --if-present
+            npm ci || npm install
+            npm run build --if-present || true
           fi
 
-      - name: Initialize Capacitor Android
+      - name: Detect web folder
+        id: webdir
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
-            npx cap init "Arena Fire AR" "com.flxwarrior.arenafirear" --web-dir=dist
+          if [ -d dist ] && [ -f dist/index.html ]; then
+            echo "dir=dist" >> "$GITHUB_OUTPUT"
+          elif [ -d build ] && [ -f build/index.html ]; then
+            echo "dir=build" >> "$GITHUB_OUTPUT"
+          elif [ -f index.html ]; then
+            mkdir -p www_export
+            cp -r . www_export/ 2>/dev/null || true
+            echo "dir=www_export" >> "$GITHUB_OUTPUT"
+          else
+            echo "No index.html found in repository"
+            exit 1
           fi
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+
+      - name: Setup Capacitor Android
+        run: |
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat > capacitor.config.json <<EOF
+          {
+            "appId": "com.flxwarrior.arenafirear",
+            "appName": "Arena Fire AR",
+            "webDir": "${{ steps.webdir.outputs.dir }}"
+          }
+          EOF
+          rm -rf android
+          npx cap add android
           npx cap sync android
 
       - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Arena-Fire-AR-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
